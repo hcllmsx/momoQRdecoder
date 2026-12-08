@@ -118,18 +118,9 @@ if (contextMenusApi && contextMenusApi.onClicked) {
     if (info.menuItemId === CONTEXT_MENU_ACTIONS.scan) {
       scanTab(tab);
     } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.delay) {
-      setTimeout(() => scanTab(tab), 3000);
+      startPageCountdown(tab, 'scan');
     } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.region) {
-      setTimeout(() => {
-        chrome.scripting.executeScript({
-          target: {tabId: tab.id},
-          files: ['src/regionOverlay.js']
-        }, () => {
-          if (chrome.runtime.lastError) {
-            notifyTab(tab.id, {error: t('regionShotFail', [chrome.runtime.lastError.message])});
-          }
-        });
-      }, 3000);
+      startPageCountdown(tab, 'region');
     } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.upload) {
       chrome.tabs.create({url: chrome.runtime.getURL('src/upload.html')});
     }
@@ -146,20 +137,60 @@ function scanTab(tab) {
   });
 }
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  // 注入区域截图脚本（popup 发起）
-  if (msg.action === 'injectRegionScript') {
-    chrome.scripting.executeScript({
-      target: {tabId: msg.tabId},
-      files: ['src/regionOverlay.js']
-    }, () => {
+function startPageCountdown(tab, mode, callback) {
+  chrome.scripting.executeScript({
+    target: {tabId: tab.id},
+    files: ['src/scanCountdown.js']
+  }, () => {
+    if (chrome.runtime.lastError) {
+      const error = t('injectFail', [chrome.runtime.lastError.message]);
+      if (callback) callback({error: error});
+      else notifyTab(tab.id, {error: error});
+      return;
+    }
+    chrome.tabs.sendMessage(tab.id, {__momoqrdecoder_start_countdown: mode}, () => {
       if (chrome.runtime.lastError) {
-        sendResponse({error: t('regionShotFail', [chrome.runtime.lastError.message])});
-      } else {
-        sendResponse({ok: true});
+        const error = t('countdownStartFail', [chrome.runtime.lastError.message]);
+        if (callback) callback({error: error});
+        else notifyTab(tab.id, {error: error});
+        return;
       }
+      if (callback) callback({ok: true});
     });
-    return true; // 异步 sendResponse
+  });
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // 弹窗与右键菜单共用页面倒计时，弹窗关闭后任务仍继续。
+  if (msg.action === 'startPageCountdown') {
+    if (typeof msg.tabId !== 'number') {
+      sendResponse({error: t('noActiveTab')});
+      return;
+    }
+    if (msg.mode !== 'scan' && msg.mode !== 'region') {
+      sendResponse({error: t('unknownError')});
+      return;
+    }
+    startPageCountdown({id: msg.tabId}, msg.mode, sendResponse);
+    return true;
+  }
+
+  // 页面倒计时结束后，继续执行扫描或区域框选。
+  if (msg.action === 'pageCountdownFinished') {
+    if (!sender.tab || typeof sender.tab.id !== 'number') return;
+    if (msg.mode === 'scan') {
+      scanTab(sender.tab);
+    } else if (msg.mode === 'region') {
+      chrome.scripting.executeScript({
+        target: {tabId: sender.tab.id},
+        files: ['src/regionOverlay.js']
+      }, () => {
+        if (chrome.runtime.lastError) {
+          notifyTab(sender.tab.id, {error: t('regionShotFail', [chrome.runtime.lastError.message])});
+        }
+      });
+    }
+    return;
   }
 
   // 区域截图：regionOverlay 请求"冻结"当前视口截图。

@@ -24,16 +24,8 @@ const resultDiv = document.getElementById('result');
 const errorDiv = document.getElementById('error');
 const fileInput = document.getElementById('qr-file-input');
 
-let countdownTimer = null;
-let regionTimer = null;
-
 // 网址判定：支持省略协议、端口、路径/查询/锚点、Unicode 域名
 const URL_PATTERN = /^(https?:\/\/)?([\p{L}\p{N}-]+\.)+\p{L}{2,}(:\d+)?(\/[^\s]*)?$/iu;
-
-function clearTimers() {
-  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-  if (regionTimer) { clearInterval(regionTimer); regionTimer = null; }
-}
 
 function showLoading(show) {
   loading.style.display = show ? 'block' : 'none';
@@ -168,28 +160,38 @@ function handleDecodeResult(result) {
 
 // ---------- 立即/延迟扫描 ----------
 function doScan(delay) {
-  clearTimers();
   hideResult();
   hideError();
   showLoading(false);
   if (delay > 0) {
-    let sec = delay;
-    countdown.textContent = t('secondsLeft', [sec]);
-    countdown.style.display = 'block';
-    countdownTimer = setInterval(() => {
-      sec--;
-      if (sec <= 0) {
-        clearInterval(countdownTimer);
-        countdownTimer = null;
-        countdown.style.display = 'none';
-        realScan();
-      } else {
-        countdown.textContent = t('secondsLeft', [sec]);
-      }
-    }, 1000);
+    requestPageCountdown('scan');
+    return;
   } else {
     realScan();
   }
+}
+
+function requestPageCountdown(mode) {
+  hideResult();
+  hideError();
+  showLoading(false);
+  chrome.tabs.query({active: true, currentWindow: true}, tabs => {
+    const tab = tabs && tabs[0];
+    if (!tab || typeof tab.id !== 'number') {
+      showError(t('noActiveTab'));
+      return;
+    }
+    chrome.runtime.sendMessage({action: 'startPageCountdown', mode: mode, tabId: tab.id}, resp => {
+      if (chrome.runtime.lastError || !resp) {
+        showError(t('backendNoResponse'));
+      } else if (resp.error) {
+        showError(resp.error);
+      } else {
+        // 页面倒计时与后续操作不依赖弹窗存活。
+        window.close();
+      }
+    });
+  });
 }
 
 function realScan() {
@@ -275,7 +277,6 @@ if (fileInput) {
 }
 
 function showUploadBtns() {
-  clearTimers();
   hideResult();
   hideError();
   hideUploadBtns();
@@ -344,49 +345,10 @@ function hideUploadBtns() {
   if (!countdown.textContent.trim()) countdown.style.display = 'none';
 }
 
-// ---------- 区域截图 ----------
-function regionScanDelay(delay) {
-  clearTimers();
-  hideResult();
-  hideError();
-  showLoading(false);
-  let sec = delay;
-  countdown.textContent = t('regionSecondsLeft', [sec]);
-  countdown.style.display = 'block';
-  regionTimer = setInterval(() => {
-    sec--;
-    if (sec <= 0) {
-      clearInterval(regionTimer);
-      regionTimer = null;
-      countdown.style.display = 'none';
-      startRegionSelect();
-    } else {
-      countdown.textContent = t('regionSecondsLeft', [sec]);
-    }
-  }, 1000);
-}
-
-function startRegionSelect() {
-  chrome.tabs.query({active: true, currentWindow: true}, tabs => {
-    const tab = tabs && tabs[0];
-    if (!tab || typeof tab.id !== 'number') { showError(t('noActiveTab')); return; }
-    chrome.runtime.sendMessage({action: 'injectRegionScript', tabId: tab.id}, resp => {
-      if (chrome.runtime.lastError) {
-        showError(t('injectFail', [chrome.runtime.lastError.message]));
-        return;
-      }
-      if (!resp) { showError(t('backendNoResponse')); return; }
-      if (resp.error) { showError(resp.error); return; }
-      countdown.textContent = t('dragHint');
-      countdown.style.display = 'block';
-    });
-  });
-}
-
 // ---------- 事件绑定 ----------
 scanBtn.onclick = () => doScan(0);
 delayBtn.onclick = () => doScan(3);
-regionBtn.onclick = () => regionScanDelay(3);
+regionBtn.onclick = () => requestPageCountdown('region');
 // 移动端：上传按钮直接打开独立上传页（popup 内无法唤起系统文件选择器）
 uploadBtn.onclick = isMobileEnv() ? openUploadPage : showUploadBtns;
 

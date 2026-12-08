@@ -8,6 +8,8 @@
   "regionShot": { "message": "区域截图" },
   "uploadImage": { "message": "手动上传" },
   "scanning": { "message": "正在扫描二维码..." },
+  "delayCountdown": { "message": "$1 秒后开始扫描二维码" },
+  "regionCountdown": { "message": "$1 秒后开始框选二维码区域" },
   "contextMenuRootTitle": { "message": "默默二维码解码器" },
 
   "copyContent": { "message": "复制内容" },
@@ -21,8 +23,6 @@
   "multiList": { "message": "检测到多个二维码，内容如下：" },
   "qrN": { "message": "二维码$1：" },
   "backendNoResponse": { "message": "插件后台无响应" },
-  "secondsLeft": { "message": "$1 秒" },
-  "regionSecondsLeft": { "message": "$1 秒后可框选区域" },
 
   "readClipboard": { "message": "读取剪贴板" },
   "clipboardReadFail": { "message": "读取剪贴板图片失败" },
@@ -40,7 +40,6 @@
 
   "noActiveTab": { "message": "未找到活动标签页" },
   "injectFail": { "message": "注入脚本失败: $1" },
-  "dragHint": { "message": "请在网页上拖动框选区域" },
 
   "qrScanFailed": { "message": "二维码识别失败" },
   "multiDetected": { "message": "识别到多个二维码" },
@@ -52,6 +51,7 @@
   "commFailed": { "message": "扩展通信失败，已退出框选" },
 
   "regionShotFail": { "message": "无法在当前页面进行区域截图：$1" },
+  "countdownStartFail": { "message": "无法启动页面倒计时：$1" },
   "screenshotFailedPage": { "message": "截图失败，无法获取页面内容。" },
   "screenshotFail": { "message": "截图失败: $1" },
   "unknownError": { "message": "未知错误" },

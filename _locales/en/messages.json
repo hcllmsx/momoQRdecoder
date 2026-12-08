@@ -8,6 +8,8 @@
   "regionShot": { "message": "Region Select" },
   "uploadImage": { "message": "Upload Image" },
   "scanning": { "message": "Scanning for QR code..." },
+  "delayCountdown": { "message": "Scanning for QR codes in $1s" },
+  "regionCountdown": { "message": "Select a QR code region in $1s" },
   "contextMenuRootTitle": { "message": "MoMo QR Decoder" },
 
   "copyContent": { "message": "Copy" },
@@ -21,8 +23,6 @@
   "multiList": { "message": "Multiple QR codes detected:" },
   "qrN": { "message": "QR $1:" },
   "backendNoResponse": { "message": "Background not responding" },
-  "secondsLeft": { "message": "$1s" },
-  "regionSecondsLeft": { "message": "Region select in $1s" },
 
   "readClipboard": { "message": "Read Clipboard" },
   "clipboardReadFail": { "message": "Failed to read image from clipboard" },
@@ -40,7 +40,6 @@
 
   "noActiveTab": { "message": "No active tab found" },
   "injectFail": { "message": "Failed to inject script: $1" },
-  "dragHint": { "message": "Drag on the page to select a region" },
 
   "qrScanFailed": { "message": "QR code recognition failed" },
   "multiDetected": { "message": "Multiple QR codes detected" },
@@ -52,6 +51,7 @@
   "commFailed": { "message": "Extension communication failed, selection canceled" },
 
   "regionShotFail": { "message": "Unable to select region on this page: $1" },
+  "countdownStartFail": { "message": "Failed to start the page countdown: $1" },
   "screenshotFailedPage": { "message": "Screenshot failed, could not capture the page." },
   "screenshotFail": { "message": "Screenshot failed: $1" },
   "unknownError": { "message": "Unknown error" },
