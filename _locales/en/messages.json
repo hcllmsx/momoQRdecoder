@@ -8,6 +8,7 @@
   "regionShot": { "message": "Region Select" },
   "uploadImage": { "message": "Upload Image" },
   "scanning": { "message": "Scanning for QR code..." },
+  "contextMenuRootTitle": { "message": "MoMo QR Decoder" },
 
   "copyContent": { "message": "Copy" },
   "copyAll": { "message": "Copy" },

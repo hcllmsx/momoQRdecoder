@@ -53,6 +53,99 @@ function captureVisibleTab(windowId, callback) {
   }
 }
 
+// 将扩展名作为右键菜单父项，并提供与弹窗一致的四个操作。
+const CONTEXT_MENU_ROOT_ID = 'momoqrdecoder-menu-root';
+const CONTEXT_MENU_ACTIONS = {
+  scan: 'momoqrdecoder-menu-scan',
+  delay: 'momoqrdecoder-menu-delay',
+  region: 'momoqrdecoder-menu-region',
+  upload: 'momoqrdecoder-menu-upload'
+};
+
+// Firefox exposes browser.contextMenus; Chromium uses chrome.contextMenus.
+const contextMenusApi = chrome.contextMenus ||
+  (typeof browser !== 'undefined' && browser.contextMenus) || null;
+
+function createContextMenuItems() {
+  contextMenusApi.create({
+    id: CONTEXT_MENU_ROOT_ID,
+    title: t('contextMenuRootTitle'),
+    contexts: ['page']
+  });
+  [
+    {id: CONTEXT_MENU_ACTIONS.scan, title: t('scanNow')},
+    {id: CONTEXT_MENU_ACTIONS.delay, title: t('delayScan')},
+    {id: CONTEXT_MENU_ACTIONS.region, title: t('regionShot')},
+    {id: CONTEXT_MENU_ACTIONS.upload, title: t('uploadImage')}
+  ].forEach((item) => {
+    contextMenusApi.create({
+      id: item.id,
+      parentId: CONTEXT_MENU_ROOT_ID,
+      title: item.title,
+      contexts: ['page']
+    });
+  });
+}
+
+function isMobileExtensionRuntime() {
+  return typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+function registerContextMenus() {
+  if (!contextMenusApi) {
+    console.warn('Context menu API unavailable; reload the extension with the contextMenus permission.');
+    return;
+  }
+  // Firefox's browser.* methods return Promises; Chromium's chrome.* methods use callbacks.
+  // Clear persisted entries on mobile, where the extension popup is the supported interface.
+  if (!chrome.contextMenus && typeof browser !== 'undefined' && browser.contextMenus) {
+    browser.contextMenus.removeAll().then(() => {
+      if (!isMobileExtensionRuntime()) createContextMenuItems();
+    }).catch(console.error);
+  } else {
+    chrome.contextMenus.removeAll(() => {
+      if (!isMobileExtensionRuntime()) createContextMenuItems();
+    });
+  }
+}
+
+chrome.runtime.onInstalled.addListener(registerContextMenus);
+
+if (contextMenusApi && contextMenusApi.onClicked) {
+  contextMenusApi.onClicked.addListener((info, tab) => {
+    if (!tab || typeof tab.id !== 'number') return;
+    if (info.menuItemId === CONTEXT_MENU_ACTIONS.scan) {
+      scanTab(tab);
+    } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.delay) {
+      setTimeout(() => scanTab(tab), 3000);
+    } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.region) {
+      setTimeout(() => {
+        chrome.scripting.executeScript({
+          target: {tabId: tab.id},
+          files: ['src/regionOverlay.js']
+        }, () => {
+          if (chrome.runtime.lastError) {
+            notifyTab(tab.id, {error: t('regionShotFail', [chrome.runtime.lastError.message])});
+          }
+        });
+      }, 3000);
+    } else if (info.menuItemId === CONTEXT_MENU_ACTIONS.upload) {
+      chrome.tabs.create({url: chrome.runtime.getURL('src/upload.html')});
+    }
+  });
+}
+
+function scanTab(tab) {
+  captureVisibleTab(tab.windowId, (dataUrl) => {
+    if (!dataUrl || chrome.runtime.lastError) {
+      notifyTab(tab.id, {error: t('screenshotFailedPage')});
+      return;
+    }
+    decodeWithFallback(dataUrl).then((result) => notifyTab(tab.id, result));
+  });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // 注入区域截图脚本（popup 发起）
   if (msg.action === 'injectRegionScript') {

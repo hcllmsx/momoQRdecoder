@@ -8,6 +8,7 @@
   "regionShot": { "message": "区域截图" },
   "uploadImage": { "message": "手动上传" },
   "scanning": { "message": "正在扫描二维码..." },
+  "contextMenuRootTitle": { "message": "默默二维码解码器" },
 
   "copyContent": { "message": "复制内容" },
   "copyAll": { "message": "一键复制" },
