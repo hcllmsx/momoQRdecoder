@@ -7,6 +7,12 @@
 
   if (!state || !state.listener) {
     state = {element: null, timer: null, listener: null};
+    state.lastPointer = null;
+    state.rememberPointer = (event) => {
+      state.lastPointer = {x: event.clientX, y: event.clientY};
+    };
+    window.addEventListener('pointermove', state.rememberPointer, {passive: true});
+    window.addEventListener('pointerdown', state.rememberPointer, {passive: true});
     state.listener = (msg, sender, sendResponse) => {
       const mode = msg && msg.__momoqrdecoder_start_countdown;
       if (mode !== 'scan' && mode !== 'region') return;
@@ -61,7 +67,8 @@
         // 等浏览器完成一次页面重绘，避免截图把刚移除的倒计时残影拍进去。
         requestAnimationFrame(() => requestAnimationFrame(() => {
           try {
-            chrome.runtime.sendMessage({action: 'pageCountdownFinished', mode: mode});
+            const anchor = state.lastPointer || {x: innerWidth / 2, y: innerHeight / 2};
+            chrome.runtime.sendMessage({action: 'pageCountdownFinished', mode: mode, anchor: anchor});
           } catch (e) {
             // 扩展被重载时，忽略失效的后台连接。
           }

@@ -127,13 +127,14 @@ if (contextMenusApi && contextMenusApi.onClicked) {
   });
 }
 
-function scanTab(tab) {
+function scanTab(tab, anchor) {
   captureVisibleTab(tab.windowId, (dataUrl) => {
     if (!dataUrl || chrome.runtime.lastError) {
-      notifyTab(tab.id, {error: t('screenshotFailedPage')});
+      notifyTab(tab.id, {error: t('screenshotFailedPage')}, anchor);
       return;
     }
-    decodeWithFallback(dataUrl).then((result) => notifyTab(tab.id, result));
+    showQRLoading(tab.id, anchor);
+    decodeWithFallback(dataUrl).then((result) => notifyTab(tab.id, result, anchor));
   });
 }
 
@@ -179,7 +180,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === 'pageCountdownFinished') {
     if (!sender.tab || typeof sender.tab.id !== 'number') return;
     if (msg.mode === 'scan') {
-      scanTab(sender.tab);
+      scanTab(sender.tab, msg.anchor);
     } else if (msg.mode === 'region') {
       chrome.scripting.executeScript({
         target: {tabId: sender.tab.id},
@@ -217,10 +218,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = sender.tab && sender.tab.id;
     if (typeof tabId !== 'number') return;
     const {x, y, w, h} = msg.region;
-    const done = (result) => notifyTab(tabId, result);
+    const anchor = msg.anchor;
+    const done = (result) => notifyTab(tabId, result, anchor);
     // 冻结画面模式：overlay 会把截图 dataUrl 一并带过来，
     // 直接用它裁剪，避免二次截屏与冻结画面不一致。
     if (msg.dataUrl) {
+      showQRLoading(tabId, anchor);
       cropAndDecodeQRCode(msg.dataUrl, x, y, w, h)
         .then(result => result.error ? decodeWithFallback(msg.dataUrl) : result)
         .then(done);
@@ -232,6 +235,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         done({error: t('screenshotFailedPage')});
         return;
       }
+      showQRLoading(tabId, anchor);
       cropAndDecodeQRCode(dataUrl, x, y, w, h)
         .then(result => result.error ? decodeWithFallback(dataUrl) : result)
         .then(done);
@@ -262,18 +266,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
-// 向标签页发送识别结果通知；qrNotify 未注入时先注入再重发
-function notifyTab(tabId, result) {
-  chrome.tabs.sendMessage(tabId, {__momoqrdecoder_notify: result}, () => {
+// 按需确保页面通知脚本已注入，再发送加载状态或识别结果。
+function sendTabUiMessage(tabId, message) {
+  chrome.tabs.sendMessage(tabId, message, () => {
     if (!chrome.runtime.lastError) return;
     chrome.scripting.executeScript({
       target: {tabId: tabId},
       files: ['src/qrNotify.js']
     }, () => {
       if (chrome.runtime.lastError) return; // 受限页面，无法显示通知
-      chrome.tabs.sendMessage(tabId, {__momoqrdecoder_notify: result});
+      chrome.tabs.sendMessage(tabId, message);
     });
   });
+}
+
+function showQRLoading(tabId, anchor) {
+  sendTabUiMessage(tabId, {__momoqrdecoder_loading: {anchor: anchor}});
+}
+
+function notifyTab(tabId, result, anchor) {
+  const payload = anchor ? Object.assign({}, result, {anchor: anchor}) : result;
+  sendTabUiMessage(tabId, {__momoqrdecoder_notify: payload});
 }
 
 // ================= 解码回退链 =================

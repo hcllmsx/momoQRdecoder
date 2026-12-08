@@ -101,6 +101,7 @@
     if (w < 5 || h < 5) { cleanup(); return; }
     const dpr = window.devicePixelRatio || 1;
     const dataUrl = shot.getAttribute('src') || '';
+    const anchor = {x: e.clientX, y: e.clientY};
     // 关键：先移除遮罩并等页面重新渲染，再通知后台截图，
     // 否则半透明遮罩会被截进截图，降低识别率
     cleanup();
@@ -110,6 +111,7 @@
           chrome.runtime.sendMessage({
             action: 'qr_region_selected',
             dataUrl: dataUrl,
+            anchor: anchor,
             region: {
               x: Math.round(x * dpr),
               y: Math.round(y * dpr),
