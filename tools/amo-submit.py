@@ -59,6 +59,7 @@ CHANNEL = "listed"
 POLL_INTERVAL = 5      # 秒
 POLL_MAX = 120         # 约 10 分钟
 REQUEST_TIMEOUT = 180  # 单次请求超时（包有 5MB+）
+NOTES_MAX = 3000       # AMO 对 approval_notes 的字符数硬上限
 
 
 # ---------- JWT 认证 ----------
@@ -191,6 +192,14 @@ def main():
         if not notes:
             sys.exit(f"[错误] 审核员说明文件为空: {args.notes_file}")
         print(f"审核员说明 : {args.notes_file}（{len(notes)} 字符）")
+
+    # AMO 对 approval_notes 有 3000 字符硬上限，超限会在「创建版本」时返回 HTTP 400。
+    # 提前拦住，避免白等一轮上传 + 校验（上传本身已成功，版本号尚未占用，可直接重跑）。
+    if len(notes) > NOTES_MAX:
+        sys.exit(
+            f"[错误] 审核员说明 {len(notes)} 字符，超过 AMO 上限 {NOTES_MAX} 字符"
+            f"（超出 {len(notes) - NOTES_MAX}）。请精简 tools/amo-reviewer-notes.md 后重跑。"
+        )
 
     issuer = os.environ.get("AMO_JWT_ISSUER", "").strip()
     secret = os.environ.get("AMO_JWT_SECRET", "").strip()

@@ -133,7 +133,8 @@ e5d36889d8e6ef2f1c1f515f807cec03979320ac81792cd8fb927c31fd658ae3  sr.caffemodel
 
 > [!NOTE]
 > 完整的第三方库披露与构建说明见 [`tools/amo-reviewer-notes.md`](tools/amo-reviewer-notes.md)。
-> 该文件会在自动提交 AMO 时作为「审核员备注」传入。
+> 该文件会在自动提交 AMO 时作为「审核员备注」（`approval_notes`）传入，**AMO 上限 3000 字符**，
+> 超限会在创建版本时返回 HTTP 400（脚本已内置校验，会提前拦截）。
 > **改动 `src/` 下第三方库文件或升级库版本后，必须同步更新该文件**——AMO 要求第三方库链接指向固定 tag 的原始文件，
 > 溯源信息对不上会被要求补交材料。
 
