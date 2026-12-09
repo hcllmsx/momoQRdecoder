@@ -178,10 +178,9 @@ jobs:
             ${{ env.CHANGELOG_SECTION }}
 
             ### 安装
-            > **Edge 用户**：插件已上架 Edge 扩展商店，可直接在商店安装。
+            > **Edge 用户**：插件已上架 Edge 扩展商店，可直接安装：[默默二维码解码器 – Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/phciegpefagfbgadpejnfjgkoncgmecl)。
 
             > **Firefox 用户**：Firefox 版通过 AMO 商店分发，请直接安装：[momoQRdecoder – Firefox Add-ons](https://addons.mozilla.org/zh-CN/firefox/addon/momoqrdecoder/)。
-            > 新版本提交审核后需要等待 Mozilla 审核通过才会出现在商店，审核期间商店里仍是上一个版本。
 
             **Chrome / 其他 Chromium 浏览器**
             1. 下载 `momoQRdecoder-chrome-v${{ steps.version.outputs.version }}.zip`

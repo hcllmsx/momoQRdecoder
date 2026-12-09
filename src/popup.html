@@ -3,23 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <title>momoQRdecoder</title>
-  <script>
-    // 移动端（Edge / Chrome Android）必须声明 viewport，否则页面按 980px 排版后整体缩小到
-    // 屏幕宽度，按钮与文字会缩到约 0.4 倍，body.mobile 里的 48px 按钮实际只剩 19px。
-    // 只在移动端注入：桌面扩展弹窗的尺寸由内容决定，加 viewport 反而可能影响宽度。
-    // 放在 head 里同步执行，保证首次排版前就生效。
-    (function () {
-      var mobile = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
-      try {
-        if (navigator.userAgentData && navigator.userAgentData.mobile === true) mobile = true;
-      } catch (e) { /* 忽略：部分浏览器无 userAgentData */ }
-      if (!mobile) return;
-      var meta = document.createElement('meta');
-      meta.name = 'viewport';
-      meta.content = 'width=device-width, initial-scale=1.0';
-      document.head.appendChild(meta);
-    })();
-  </script>
+  <!-- 移动端 viewport 注入必须同步执行（首次排版前生效），故放在 head 且不加 async/defer。
+       逻辑见 src/popup-viewport.js；不能写成内联脚本，否则会被 extension_pages 的 CSP 拦掉。 -->
+  <script src="popup-viewport.js"></script>
   <style>
     body {
       font-family: Arial, sans-serif;
