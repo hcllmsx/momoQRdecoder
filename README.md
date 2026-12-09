@@ -25,6 +25,7 @@
 - 手动框选任意区域识别
 - 同屏多二维码分别识别，自动提示重复内容
 - 结果一键复制，网址可直接新标签页打开
+- 支持手动上传图片或直接读取剪贴板中的图片（桌面端）
 - 双引擎识别：jsQR + 微信 WeChatQRCode，支持美化/艺术二维码
 
 ## 支持平台
@@ -32,16 +33,23 @@
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
 | Chrome / Edge（桌面） | 支持 | 全部功能，已上架[Microsoft Edge 扩展商店](https://microsoftedge.microsoft.com/addons/detail/phciegpefagfbgadpejnfjgkoncgmecl) |
-| Firefox（桌面，154+） | 支持 | 无读取剪切板（不支持），已上架 [AMO 商店](https://addons.mozilla.org/zh-CN/firefox/addon/momoqrdecoder/) |
-| Edge（Android） | 支持 | 「立即扫描」「上传图片」；延迟扫描与区域截图依赖鼠标操作，移动端自动隐藏 |
-| Firefox（Android） | 暂不支持 | 尚未适配与验证 |
+| Firefox（桌面，154+） | 支持 | 全部功能，已上架 [AMO 商店](https://addons.mozilla.org/zh-CN/firefox/addon/momoqrdecoder/) |
+| Edge（Android） | 支持 | 「立即扫描」「上传图片」；延迟扫描、区域截图与读取剪贴板在移动端自动隐藏 |
+| Firefox（Android） | 不支持 | 尚未适配与验证 |
 | iOS（Edge / Chrome / Safari） | 不支持 | iOS 版 Edge、Chrome 不提供扩展机制；Safari 支持 Web Extension，但本项目未提供 Safari 版本 |
 
 ## 使用
 
 1. 安装后点击浏览器工具栏图标
-2. 选择「立即扫描」「延迟扫描(3秒)」或「区域截图」；也可在桌面网页空白处右键，展开「默默二维码解码器」子菜单，使用四个对应入口
+2. 选择「立即扫描」「延迟扫描(3秒)」或「区域截图」；也可在桌面网页空白处右键，展开「默默二维码解码器」子菜单，使用「立即扫描」「延迟扫描」「区域截图」「手动上传」四个入口
 3. 结果展示在弹窗或网页右上角悬浮窗，支持复制、新标签页打开
+
+### 手动上传与读取剪贴板
+
+桌面端「手动上传」会打开上传页（Edge / Chrome 唤出扩展面板并自动展开上传区，Firefox 用独立小窗口），提供两个按钮：
+
+- **读取剪贴板**（左）：直接识别剪贴板中的图片
+- **上传文件**（右）：从本地选择图片识别
 
 ### 手机端（Edge Android）
 
@@ -50,7 +58,7 @@
 1. 「立即扫描」：截取当前页面识别二维码
 2. 「上传图片」：打开独立上传页，从相册选择图片识别
 
-延迟扫描和区域截图依赖鼠标操作，手机端会隐藏这两个入口。
+延迟扫描和区域截图依赖鼠标操作，手机端会隐藏这两个入口；手机端不提供剪贴板读取 API，「读取剪贴板」按钮同样不显示。
 
 ## 开发者说明：版本号与发布
 
@@ -66,14 +74,29 @@
 1. 更新 `VERSION`，并把两份 `manifest.json` 的 `version` 字段改为同一版本号
 2. 在 `CHANGELOG.md` 中补充 `## v<版本>` 小节
 3. 打 tag 并推送：`git tag v<版本>` → `git push origin v<版本>`
-4. GitHub Actions 自动校验版本、打包、创建 Release（附 Chromium / Firefox 两个 zip 及 SHA256），并按配置上传 Edge 商店
+4. GitHub Actions 自动校验版本、打包、创建 Release（附 Chromium zip 及 SHA256），并按配置上传 Edge 商店、提交 Firefox 包到 AMO 审核队列
 
 > Tag 与 `VERSION` 不一致时工作流会直接失败。Release 页面的「更新日志」由工作流从 `CHANGELOG.md` 中对应 `## v<版本>` 的小节自动截取，发版前记得先补好该版本的条目。
+
+**Release 附件只有 Chromium zip**：Firefox 包由工作流直接提交到 AMO 审核，不作为附件发布
+（未签名的包正式版 Firefox 无法安装）。
+
+### 仓库 Secrets
+
+| Secret | 用途 | 未配置时 |
+| --- | --- | --- |
+| `EDGE_CLIENT_ID` / `EDGE_API_KEY` / `EDGE_PRODUCT_ID` | Edge 扩展商店发布 | 跳过 Edge 上传 |
+| `AMO_JWT_ISSUER` / `AMO_JWT_SECRET` | AMO 自动提交（[管理 API 密钥](https://addons.mozilla.org/developers/addon/api/key/)） | 跳过 AMO 提交，Firefox 包仅构建不上传 |
+
+> [!IMPORTANT]
+> **AMO 的版本号是一次性的**：上传过就不能再用，删除或禁用也不释放。
+> 审核被拒需要改代码时，**不能删 tag 重打同名 tag** —— 必须把 `VERSION` 改成更大的版本号再打新 tag。
 
 ## 常见问题
 
 - **美化二维码识别失败？** 微信引擎首次加载约 5MB WASM 与模型，稍慢属正常；浏览器低于 Chrome 109 时自动降级为仅 jsQR。Firefox 需 **154 及以上**。
-- **Firefox 下没有「读取剪贴板」按钮？** 该按钮按 `navigator.clipboard.read()` 是否可用来决定是否显示，移动端不提供该 API 所以不显示；桌面 Firefox 154 及以上正常显示。点击后若仍弹出浏览器自带的「粘贴」按钮，说明安装的是旧版本扩展，请更新到最新版。
+- **「读取剪贴板」按钮没出现？** 该按钮位于上传页「上传文件」左侧，按 `navigator.clipboard.read()` 是否可用决定是否显示；手机端不提供该 API 所以不显示，桌面 Edge / Chrome / Firefox 均正常显示。
+- **点「读取剪贴板」后弹出浏览器自带的「粘贴」按钮？** 这是旧版本扩展的行为（未声明 `clipboardRead` 权限），请更新到最新版。
 - **悬浮二维码扫不到？** 使用「延迟扫描」，确保倒计时内二维码已完全显示。
 
 ## 第三方库与来源
