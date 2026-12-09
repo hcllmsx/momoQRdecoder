@@ -3,6 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <title>momoQRdecoder</title>
+  <script>
+    // 移动端（Edge / Chrome Android）必须声明 viewport，否则页面按 980px 排版后整体缩小到
+    // 屏幕宽度，按钮与文字会缩到约 0.4 倍，body.mobile 里的 48px 按钮实际只剩 19px。
+    // 只在移动端注入：桌面扩展弹窗的尺寸由内容决定，加 viewport 反而可能影响宽度。
+    // 放在 head 里同步执行，保证首次排版前就生效。
+    (function () {
+      var mobile = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+      try {
+        if (navigator.userAgentData && navigator.userAgentData.mobile === true) mobile = true;
+      } catch (e) { /* 忽略：部分浏览器无 userAgentData */ }
+      if (!mobile) return;
+      var meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1.0';
+      document.head.appendChild(meta);
+    })();
+  </script>
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -11,33 +28,66 @@
       background: #f7f7fa;
       color: #222;
     }
-    /* 移动端（Edge Android 等）把扩展 popup 渲染成底部弹层，弹层高度由浏览器给定，
-       远大于内容自然高度。内容区在剩余空间内垂直居中、footer 贴底、按钮加大，
-       让留白均匀分布，避免全部堆在下方。 */
+    /* 移动端（Edge / Chrome Android）扩展 popup 以底部弹层呈现。
+       高度完全交给内容：手机版只有「立即扫描」「手动上传」两个按钮加几行文字，
+       不做 100vh 撑满、也不做垂直居中 —— 那会让弹层占掉大半屏、下方留出大片空白。
+       内容多少，弹层就多高。
+       也不套白色卡片：弹层本身就是白的，再套一层卡片只是多出一圈圆角、阴影和内边距。 */
     body.mobile {
-      box-sizing: border-box; /* 让 100vh 包含 padding，否则 footer 会被挤出视口 */
-      margin: 0;              /* 去掉浏览器默认 8px margin，背景才能铺满弹层 */
-      min-height: 100vh;
-      padding: 16px;
+      box-sizing: border-box;
+      margin: 0;              /* 去掉浏览器默认 8px margin，让左右留白对称 */
+      min-width: 0;           /* 手机宽度可能小于 320px，不强制最小宽度 */
+      background: #fff;       /* 与弹层底色一致，去掉桌面端的浅灰背景 */
+      padding: 16px 16px 10px 16px;
       display: flex;
       flex-direction: column;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
     body.mobile .content {
-      /* 内容卡片在弹层内上下居中，footer 贴底，留白变成有意的页面留白 */
-      margin: auto 0;
-      min-height: 240px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      background: #fff;
-      border-radius: 14px;
-      padding: 22px 16px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      background: none;       /* 去掉卡片底色 */
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;             /* 内边距交给 body.mobile，卡片不再额外占位 */
     }
+    /* 移动端按钮：加大到易点击的尺寸，圆角更接近系统风格 */
     body.mobile .btn {
-      min-height: 48px;
-      padding: 12px 20px;
+      min-height: 52px;
+      padding: 12px 16px;
+      font-size: 16px;
+      border-radius: 10px;
+      margin: 0;
+    }
+    /* 按钮行改为等宽网格：两个按钮各占一半，只有一个按钮时占满整行 */
+    body.mobile .btn-row,
+    body.mobile .action-row {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    body.mobile .btn-row .btn,
+    body.mobile .action-row .btn {
+      width: 100%;
+    }
+    /* 结果区：没有卡片底之后，白底 + 阴影在白弹层上看不出边界，改浅灰底 + 细边框 */
+    body.mobile #result {
+      font-size: 16px;
+      padding: 12px;
+      margin: 12px 0 0 0;
+      border-radius: 10px;
+      background: #f4f6f8;
+      box-shadow: none;
+      border: 1px solid #e6eaee;
+    }
+    body.mobile #loading,
+    body.mobile #error {
       font-size: 15px;
+    }
+    body.mobile .footer {
+      font-size: 12px;
+      margin-top: 10px;
     }
     #result {
       margin: 16px 0;
@@ -47,6 +97,17 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.07);
       word-break: break-all;
       font-size: 15px;
+    }
+    .btn-row {
+      text-align: center;
+      margin-bottom: 2px;
+    }
+    #subRow {
+      margin-bottom: 8px;
+    }
+    .action-row {
+      text-align: center;
+      margin-top: 10px;
     }
     .btn {
       display: inline-block;
@@ -136,11 +197,11 @@
     <h2 id="extName" style="margin:0; font-size:20px;"></h2>
     <span id="version" class="version-badge"></span>
   </div>
-  <div class="btn-group" id="mainRow" style="text-align:center; margin-bottom: 2px;">
+  <div class="btn-row" id="mainRow">
     <button class="btn" id="scanBtn" data-i18n="scanNow"></button>
     <button class="btn" id="delayBtn" data-i18n="delayScan"></button>
   </div>
-  <div class="btn-group" id="subRow" style="text-align:center; margin-bottom: 8px;">
+  <div class="btn-row" id="subRow">
     <button class="btn" id="regionBtn" data-i18n="regionShot"></button>
     <button class="btn" id="uploadBtn" data-i18n="uploadImage"></button>
   </div>

@@ -40,7 +40,7 @@ function showError(msg) {
 
   // 复制按钮（与区域截图悬浮通知保持一致）
   const btnGroup = document.createElement('div');
-  btnGroup.style.cssText = 'text-align:center;margin-top:8px;';
+  btnGroup.className = 'action-row';
   const btnCopy = document.createElement('button');
   btnCopy.textContent = t('copyContent');
   btnCopy.className = 'btn blue';
@@ -74,7 +74,7 @@ function appendResult(target, text) {
   target.appendChild(contentDiv);
 
   const btnGroup = document.createElement('div');
-  btnGroup.style.cssText = 'text-align:center;margin-top:10px;';
+  btnGroup.className = 'action-row';
 
   const btnCopy = document.createElement('button');
   btnCopy.textContent = t('copyAll');
@@ -440,7 +440,7 @@ uploadBtn.onclick = (event) => {
 // 桌面端保持四个入口不变。
 function applyMobileLayout() {
   if (!isMobileEnv()) return;
-  // 弹层高度由浏览器给定，内容垂直居中消除下方大片空白（样式见 popup.html 的 body.mobile）
+  // 高度完全由内容决定：不做 100vh 撑满、不做垂直居中（样式见 popup.html 的 body.mobile）
   document.body.classList.add('mobile');
   if (delayBtn) delayBtn.remove();
   if (regionBtn) regionBtn.remove();
