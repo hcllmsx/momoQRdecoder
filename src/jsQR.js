@@ -9737,8 +9737,11 @@ function computeDimension(topLeft, topRight, bottomLeft, matrix) {
         sum(countBlackWhiteRun(topLeft, topRight, matrix, 5)) / 7 +
         sum(countBlackWhiteRun(bottomLeft, topLeft, matrix, 5)) / 7 +
         sum(countBlackWhiteRun(topRight, topLeft, matrix, 5)) / 7) / 4;
-    if (moduleSize < 1) {
-        throw new Error("Invalid module size");
+    // False finder-pattern candidates are common while scanning arbitrary page pixels.
+    // Treat an invalid module size as a normal non-match instead of throwing: Firefox's
+    // debugger can pause on caught exceptions and stop the extension's background task.
+    if (!Number.isFinite(moduleSize) || moduleSize < 1) {
+        return null;
     }
     var topDimension = Math.round(distance(topLeft, topRight) / moduleSize);
     var sideDimension = Math.round(distance(topLeft, bottomLeft) / moduleSize);
@@ -10059,7 +10062,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var dimension;
     var moduleSize;
     try {
-        (_a = computeDimension(topLeft, topRight, bottomLeft, matrix), dimension = _a.dimension, moduleSize = _a.moduleSize);
+        _a = computeDimension(topLeft, topRight, bottomLeft, matrix);
+        if (!_a) {
+            return null;
+        }
+        dimension = _a.dimension;
+        moduleSize = _a.moduleSize;
     }
     catch (e) {
         return null;

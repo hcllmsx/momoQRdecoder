@@ -8,6 +8,7 @@
   "regionShot": { "message": "Region Select" },
   "uploadImage": { "message": "Upload Image" },
   "scanning": { "message": "Scanning for QR code..." },
+  "engineLoading": { "message": "Loading recognition engine, first run may take a moment..." },
   "delayCountdown": { "message": "Scanning for QR codes in $1s" },
   "regionCountdown": { "message": "Select a QR code region in $1s" },
   "contextMenuRootTitle": { "message": "MoMo QR Decoder" },

@@ -166,9 +166,8 @@ function doScan(delay) {
   if (delay > 0) {
     requestPageCountdown('scan');
     return;
-  } else {
-    realScan();
   }
+  realScan();
 }
 
 function requestPageCountdown(mode) {
@@ -217,6 +216,10 @@ function isMobileEnv() {
     }
   } catch (e) { /* 忽略：部分浏览器无 userAgentData */ }
   return uaMobile;
+}
+
+function isFirefoxRuntime() {
+  return /Firefox\//i.test(navigator.userAgent || '');
 }
 
 // 兜底：在新标签页打开扩展内上传页（普通标签页中 file input 可正常工作）
@@ -284,8 +287,8 @@ function showUploadBtns() {
   uploadGroup.id = 'qr-upload-group';
   uploadGroup.style.textAlign = 'center';
 
-  // 读取剪贴板图片：Firefox 不支持 navigator.clipboard.read，
-  // 仅在支持的环境显示该按钮（Firefox 只保留上传文件入口）。
+  // 读取剪贴板图片：按 API 可用性判断（Edge / Chrome / Firefox 桌面端均支持
+  // navigator.clipboard.read），不支持的环境不显示该按钮，只保留上传文件入口。
   if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
     const btnClipboard = document.createElement('button');
     btnClipboard.textContent = t('readClipboard');
@@ -339,6 +342,68 @@ function showUploadBtns() {
   countdown.style.display = 'block';
 }
 
+// Firefox：打开一个独立的小窗口承载同一套上传界面。
+// 原因：Firefox 在文件选择器弹出时会关闭扩展弹窗（Bugzilla 1292701），
+// 弹窗内的 input[type=file] 流程必然中断；独立窗口不会因此被销毁。
+//
+// 窗口尺寸与 background.js 的同名常量保持一致（两处都要用，改动需同步）。
+const UPLOAD_WINDOW_WIDTH = 460;
+const UPLOAD_WINDOW_HEIGHT = 620;
+
+// 记录最近一次鼠标的屏幕坐标，作为上传窗口的锚点。
+// click 事件自带 screenX/screenY，这里再兜一层 mousemove，
+// 避免个别环境下点击事件拿不到坐标。
+let lastMouseScreen = null;
+['mousemove', 'mousedown', 'click'].forEach((type) => {
+  document.addEventListener(type, (e) => {
+    if (typeof e.screenX === 'number' && typeof e.screenY === 'number') {
+      lastMouseScreen = {x: e.screenX, y: e.screenY};
+    }
+  }, true);
+});
+
+// 以锚点为中心算出窗口左上角，并夹在当前屏幕的可用区域内，
+// 避免窗口被挤出屏幕或压到任务栏（Firefox 会拒绝把窗口底部放进任务栏区域）。
+// 拿不到屏幕信息时返回空对象，交由浏览器按默认方式摆放。
+function computeWindowPosition(anchor) {
+  if (!anchor || typeof anchor.x !== 'number' || typeof anchor.y !== 'number') return {};
+  const availLeft = typeof screen.availLeft === 'number' ? screen.availLeft : 0;
+  const availTop = typeof screen.availTop === 'number' ? screen.availTop : 0;
+  const availWidth = screen.availWidth || screen.width || 0;
+  const availHeight = screen.availHeight || screen.height || 0;
+  if (!availWidth || !availHeight) return {};
+  const maxLeft = availLeft + Math.max(0, availWidth - UPLOAD_WINDOW_WIDTH);
+  const maxTop = availTop + Math.max(0, availHeight - UPLOAD_WINDOW_HEIGHT);
+  const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+  return {
+    left: Math.round(clamp(anchor.x - UPLOAD_WINDOW_WIDTH / 2, availLeft, maxLeft)),
+    top: Math.round(clamp(anchor.y - UPLOAD_WINDOW_HEIGHT / 2, availTop, maxTop))
+  };
+}
+
+function openUploadWindow(anchor) {
+  const position = computeWindowPosition(anchor || lastMouseScreen);
+  const createProps = {
+    url: chrome.runtime.getURL('src/upload.html'),
+    type: 'popup',
+    width: UPLOAD_WINDOW_WIDTH,
+    height: UPLOAD_WINDOW_HEIGHT
+  };
+  // Firefox 109 起 windows.create 会尊重 popup 类型的 left/top（Bugzilla 1271047），
+  // 高分屏 200% 缩放下的定位偏差也已在 153/154 修复（Bugzilla 1982177）。
+  if (typeof position.left === 'number' && typeof position.top === 'number') {
+    createProps.left = position.left;
+    createProps.top = position.top;
+  }
+  chrome.windows.create(createProps, () => {
+    if (chrome.runtime.lastError) {
+      openUploadPage();
+      return;
+    }
+    window.close();
+  });
+}
+
 function hideUploadBtns() {
   const uploadGroup = document.getElementById('qr-upload-group');
   if (uploadGroup && uploadGroup.parentNode) uploadGroup.parentNode.removeChild(uploadGroup);
@@ -346,11 +411,28 @@ function hideUploadBtns() {
 }
 
 // ---------- 事件绑定 ----------
+// 延迟扫描与区域截图统一走页面倒计时（弹窗关闭后任务仍继续），与 Edge 完全一致。
 scanBtn.onclick = () => doScan(0);
 delayBtn.onclick = () => doScan(3);
 regionBtn.onclick = () => requestPageCountdown('region');
-// 移动端：上传按钮直接打开独立上传页（popup 内无法唤起系统文件选择器）
-uploadBtn.onclick = isMobileEnv() ? openUploadPage : showUploadBtns;
+// 移动端 popup 无法唤起系统文件选择器；Firefox 的 popup 会被文件选择器顶掉。
+// 移动端沿用独立上传页，Firefox 桌面端改用独立小窗口（体验更接近 Edge 的弹窗内上传），
+// 桌面 Chromium 保持弹窗内直接选择文件。
+// 点击事件自带鼠标屏幕坐标，作为独立窗口的锚点。
+uploadBtn.onclick = (event) => {
+  if (isMobileEnv()) {
+    openUploadPage();
+    return;
+  }
+  if (isFirefoxRuntime()) {
+    const anchor = event && typeof event.screenX === 'number'
+      ? {x: event.screenX, y: event.screenY}
+      : null;
+    openUploadWindow(anchor);
+    return;
+  }
+  showUploadBtns();
+};
 
 // ---------- 移动端精简布局 ----------
 // 延迟扫描需要 popup 在倒计时期间保持打开，区域截图依赖鼠标拖拽框选，
@@ -371,6 +453,20 @@ function applyMobileLayout() {
 }
 
 applyMobileLayout();
+
+// ---------- 右键「手动上传」唤出时自动展开上传区 ----------
+// background 在调用 action.openPopup() 前打一个一次性标记，面板加载后取回。
+// 仅桌面 Chromium 走这条路：Firefox 弹出文件选择器会关掉面板（见 background.js）。
+if (!isMobileEnv() && !isFirefoxRuntime()) {
+  try {
+    chrome.runtime.sendMessage({action: 'takeAutoUpload'}, (resp) => {
+      if (chrome.runtime.lastError) return;
+      if (resp && resp.autoUpload) showUploadBtns();
+    });
+  } catch (e) {
+    // 面板上下文异常时保持默认界面
+  }
+}
 
 // ---------- 扩展名与版本号（从 manifest 动态读取） ----------
 const manifest = chrome.runtime.getManifest();

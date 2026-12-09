@@ -1,6 +1,6 @@
 # 隐私政策
 
-**更新日期**：2026-10-18
+**更新日期**：2026-12-09
 
 本隐私政策适用于浏览器扩展「默默二维码解码器」（momoQRdecoder，以下简称"本扩展"）。
 
@@ -26,10 +26,11 @@
 | --- | --- | --- |
 | `activeTab` | 在您主动操作时截取当前标签页画面以识别二维码 | Chromium / Firefox |
 | `clipboardWrite` | 在您主动点击"复制"时写入剪贴板 | Chromium / Firefox |
-| `clipboardRead` | 在您主动点击"读取剪贴板"时读取剪贴板图片（Firefox 不支持该权限） | 仅 Chromium |
+| `clipboardRead` | 在您主动点击"读取剪贴板"时读取剪贴板图片 | Chromium / Firefox |
 | `scripting` | 注入区域截图选区与结果通知脚本 | Chromium / Firefox |
 | `offscreen` | 在后台离屏文档中运行微信二维码识别引擎（Manifest V3 要求） | 仅 Chromium |
 | `contextMenus` | 在网页右键菜单添加扩展子菜单及四个操作入口 | Chromium / Firefox |
+| `menus` | Firefox 下获取被右键点击的元素，用于确定上传窗口的弹出位置 | 仅 Firefox |
 
 Firefox 版没有 `offscreen` API，改为在后台事件页中用隐藏 iframe 托管同一套本地引擎，数据处理方式与上述说明完全一致。
 

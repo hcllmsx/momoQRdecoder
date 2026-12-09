@@ -118,6 +118,10 @@
               w: Math.round(w * dpr),
               h: Math.round(h * dpr)
             }
+          }, function () {
+            // 后台不回复本消息（结果直接显示在页面上）；
+            // 读取 lastError 只是为了避免未处理的 Promise 拒绝刷屏。
+            void chrome.runtime.lastError;
           });
         } catch (err) {
           // 扩展上下文失效（如扩展被重载）时静默失败
@@ -140,10 +144,15 @@
     }
   }
 
-  // 注入后立即请求冻结画面
+  // 注入后立即请求冻结画面。
+  // 刻意不带回调：截图结果与失败原因都由后台通过 tabs.sendMessage 下发，
+  // 不依赖「内容脚本 → 后台 → 异步回复」这条在 Firefox 事件页上不可靠的通道。
   function requestShot() {
     try {
-      chrome.runtime.sendMessage({action: 'qr_capture_for_select'});
+      chrome.runtime.sendMessage({action: 'qr_capture_for_select'}, function () {
+        // 读取 lastError 避免控制台告警；真正的失败由 onRuntimeMessage 处理。
+        void chrome.runtime.lastError;
+      });
     } catch (err) {
       tip.textContent = t('commFailed');
       setTimeout(cleanup, 1500);

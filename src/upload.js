@@ -202,6 +202,49 @@ fileInput.addEventListener('change', () => {
   readBlob(file);
 });
 
+// ---------- 读取剪贴板 ----------
+// 与扩展面板同一套实现：左边「读取剪贴板」、右边「上传文件」，顺序与面板一致。
+// 仅在支持 navigator.clipboard.read 的桌面环境显示（Edge / Chrome / Firefox 实测均可用），
+// 移动端不提供该 API，按钮不显示，页面保持原样。
+// 独立上传窗口由 windows.create 创建后自带焦点，可直接读取，
+// 不需要像后台 offscreen document 那样绕行 execCommand。
+// Firefox：firefox/manifest.json 已声明 clipboardRead，读取时不再弹出浏览器自带的
+// 「粘贴」授权按钮（该按钮首次出现时是灰的，需鼠标划过再移开才可点，属 Firefox 自身行为）。
+// 声明该权限后 Firefox 安装/更新时会多一条「取得剪贴簿中的资料」权限提示。
+const canReadClipboard = !isMobileEnv() &&
+  !!(navigator.clipboard && typeof navigator.clipboard.read === 'function');
+log('clipboard.read: ' + canReadClipboard);
+
+if (canReadClipboard) {
+  const btnClipboard = document.createElement('button');
+  btnClipboard.id = 'clipBtn';
+  btnClipboard.className = 'btn';
+  btnClipboard.textContent = t('readClipboard');
+  btnClipboard.onclick = async () => {
+    btnClipboard.disabled = true;
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        for (const type of item.types) {
+          if (type.startsWith('image/')) {
+            const blob = await item.getType(type);
+            readBlob(blob);
+            return;
+          }
+        }
+      }
+      showError(t('clipboardNoImage'));
+    } catch (e) {
+      log('clipboard error: ' + (e && e.name) + ' ' + (e && e.message));
+      showError(t('clipboardFail', [e && e.message || e]));
+    } finally {
+      btnClipboard.disabled = false;
+    }
+  };
+  // 放在「上传文件」左边，与扩展面板的按钮顺序一致（读取在左、上传在右）。
+  pickBtn.insertAdjacentElement('beforebegin', btnClipboard);
+}
+
 // ---------- 版本号（仅用于诊断区） ----------
 const manifest = chrome.runtime.getManifest();
 // 版本号只在诊断区出现，反馈问题时一并截图即可

@@ -1,9 +1,19 @@
 // 页面二维码识别进度与结果浮层（由 background.js 按需注入）
 // 注意：所有动态内容一律使用 textContent 渲染，禁止拼进 innerHTML（防 XSS）
 (function () {
-  const NOTIFY_VERSION = 2;
+  const NOTIFY_VERSION = 7;
   if (window.__momoqrdecoder_notify_installed === NOTIFY_VERSION) return;
   window.__momoqrdecoder_notify_installed = NOTIFY_VERSION;
+
+  // 重复注入（版本升级后）时先摘掉旧监听器，否则旧版没有序号检查，
+  // 会把过期的 loading 渲染出来覆盖结果。
+  if (typeof window.__momoqrdecoder_notify_listener === 'function') {
+    try {
+      chrome.runtime.onMessage.removeListener(window.__momoqrdecoder_notify_listener);
+    } catch (e) {
+      // 旧上下文已失效，忽略
+    }
+  }
 
   // 本地化辅助（content script 可直接使用 chrome.i18n）
   function t(key, subs) { return chrome.i18n.getMessage(key, subs) || key; }
@@ -54,8 +64,9 @@
   }
 
   // 将提示放在锚点旁可用空间较大的一侧，并限制在可视区域内。
+  // anchor.center：拿不到鼠标位置时（Chromium 的右键菜单），在视口正中显示。
   function positionBox(box, anchor) {
-    if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+    if (!anchor || (!anchor.center && (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)))) {
       box.style.top = '20px';
       box.style.right = '24px';
       box.style.left = 'auto';
@@ -70,6 +81,11 @@
     const gap = 18;
     const width = window.innerWidth;
     const height = window.innerHeight;
+    if (anchor.center) {
+      box.style.left = Math.max(margin, Math.round((width - rect.width) / 2)) + 'px';
+      box.style.top = Math.max(margin, Math.round((height - rect.height) / 2)) + 'px';
+      return;
+    }
     const x = Math.max(margin, Math.min(anchor.x, width - margin));
     const y = Math.max(margin, Math.min(anchor.y, height - margin));
     const roomRight = width - margin - (x + gap);
@@ -99,6 +115,15 @@
   }
 
   function showQRLoading(payload) {
+    // 同一锚点的加载提示只更新文字，不重建 DOM（避免 4 秒后的慢速提示打断动画）。
+    const existing = window.__momoqrdecoder_notify;
+    if (existing && existing.__momoqrdecoder_loading_box) {
+      const label = existing.querySelector('span[data-role="label"]');
+      if (label) {
+        label.textContent = (payload && payload.slow) ? t('engineLoading') : t('scanning');
+        return;
+      }
+    }
     removeExistingBox();
     const box = createBox();
     const row = document.createElement('div');
@@ -114,7 +139,8 @@
     }
 
     const label = document.createElement('span');
-    label.textContent = t('scanning');
+    label.setAttribute('data-role', 'label');
+    label.textContent = (payload && payload.slow) ? t('engineLoading') : t('scanning');
     row.appendChild(spinner);
     row.appendChild(label);
     box.appendChild(row);
@@ -124,6 +150,7 @@
     btnClose.style.cssText = 'position:absolute;top:7px;right:12px;font-size:21px;color:#888;cursor:pointer;';
     btnClose.onclick = function () { box.remove(); };
     box.appendChild(btnClose);
+    box.__momoqrdecoder_loading_box = true;
     mountBox(box, payload && payload.anchor);
   }
 
@@ -210,15 +237,32 @@
   }
 
   // 接收 background.js 的消息
-  chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
-    if (msg && msg.__momoqrdecoder_loading) {
+  // background 的 loading 与 result 是两条独立的异步链（各自可能走
+  // 「发送失败 → 注入 → 重发」），到达顺序不保证。jsQR 很快时 result 的重发
+  // 会先完成，loading 的重发后到并覆盖结果面板 —— 表现为永久转圈。
+  // 因此每条消息带递增序号，收到过期消息一律丢弃。
+  // 序号存 window：脚本被重复注入（版本升级）后仍要延续，不能归零。
+  function onRuntimeMessage(msg, sender, sendResponse) {
+    if (!msg || typeof msg !== 'object') return;
+    const seq = typeof msg.__momoqrdecoder_seq === 'number' ? msg.__momoqrdecoder_seq : 0;
+    const lastSeq = window.__momoqrdecoder_notify_seq || 0;
+    // 序号更旧的消息已被更新的消息取代，确认送达但不再渲染。
+    if (seq > 0 && seq < lastSeq) {
+      if (sendResponse) sendResponse({ok: true, stale: true});
+      return;
+    }
+    if (seq > lastSeq) window.__momoqrdecoder_notify_seq = seq;
+
+    if (msg.__momoqrdecoder_loading) {
       showQRLoading(msg.__momoqrdecoder_loading);
       if (sendResponse) sendResponse({ok: true});
       return;
     }
-    if (msg && msg.__momoqrdecoder_notify) {
+    if (msg.__momoqrdecoder_notify) {
       showQRNotify(msg.__momoqrdecoder_notify);
       if (sendResponse) sendResponse({ok: true});
     }
-  });
+  }
+  window.__momoqrdecoder_notify_listener = onRuntimeMessage;
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
 })();
