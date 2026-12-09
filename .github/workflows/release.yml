@@ -11,6 +11,11 @@ on:
         required: false
         default: 'true'
         type: string
+      firefox_submit:
+        description: '是否把 Firefox 包提交到 AMO 审核队列（true=提交，false=仅打包不上传）'
+        required: false
+        default: 'true'
+        type: string
 
 permissions:
   contents: write
@@ -24,6 +29,10 @@ jobs:
       EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
       EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
       EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+      # Mozilla AMO 提交开关与 API 凭据（未配置则 Firefox 提交步骤自动跳过）
+      FIREFOX_AUTO_SUBMIT: ${{ inputs.firefox_submit || 'true' }}
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -91,6 +100,7 @@ jobs:
 
       # 打包 Firefox 扩展：Firefox 要求 manifest.json 位于包根，
       # 因此单独组装（firefox 清单 + _locales + src）。
+      # 该包仅用于提交 AMO 审核，不作为 Release 附件（未签名包正式版 Firefox 无法安装）。
       - name: Prepare Firefox package
         run: |
           rm -rf firefox-dist
@@ -109,11 +119,12 @@ jobs:
           ls -lh dist/
 
       # 计算 SHA256 校验值，直接写进 Release 说明（不再额外生成 SHA256SUMS.txt 附件）
-      # 用 heredoc 写入 GITHUB_ENV：两个 zip 会产生多行，普通的 KEY=value 写法会解析失败
+      # 只算 Chromium 包：Firefox 包不再作为 Release 附件发布
+      # 用 heredoc 写入 GITHUB_ENV：多行内容用普通的 KEY=value 写法会解析失败
       - name: Generate SHA256 checksums
         run: |
           cd dist
-          SHA=$(sha256sum *.zip)
+          SHA=$(sha256sum "momoQRdecoder-chrome-v${{ steps.version.outputs.version }}.zip")
           printf '%s\n' "${SHA}"
           {
             echo 'SHA<<EOF'
@@ -169,7 +180,8 @@ jobs:
             ### 安装
             > **Edge 用户**：插件已上架 Edge 扩展商店，可直接在商店安装。
 
-            > **Firefox 用户**：Firefox 版已上架 AMO 商店，推荐直接安装：[momoQRdecoder – Firefox Add-ons](https://addons.mozilla.org/zh-CN/firefox/addon/momoqrdecoder/)。附件里的 zip 未签名，仅供开发测试，正式版 Firefox 无法直接安装。
+            > **Firefox 用户**：Firefox 版通过 AMO 商店分发，请直接安装：[momoQRdecoder – Firefox Add-ons](https://addons.mozilla.org/zh-CN/firefox/addon/momoqrdecoder/)。
+            > 新版本提交审核后需要等待 Mozilla 审核通过才会出现在商店，审核期间商店里仍是上一个版本。
 
             **Chrome / 其他 Chromium 浏览器**
             1. 下载 `momoQRdecoder-chrome-v${{ steps.version.outputs.version }}.zip`
@@ -185,7 +197,7 @@ jobs:
             > 或 `Get-FileHash .\momoQRdecoder-chrome-v${{ steps.version.outputs.version }}.zip -Algorithm SHA256`（Windows），
             > 把结果与上面的哈希逐字比对即可。
           files: |
-            dist/*.zip
+            dist/momoQRdecoder-chrome-v${{ steps.version.outputs.version }}.zip
 
       # ============ 自动发布到 Microsoft Edge Add-ons（可选） ============
       # 前提：Partner Center -> Publish API 启用并创建 API 凭据（新版 v1.1：Client ID + API Key）
@@ -277,3 +289,30 @@ jobs:
             esac
           done
           echo "::warning::Edge 发布状态轮询超时（仍在处理中），请到 Partner Center 查看进度"
+
+      # ============ 自动提交到 Mozilla AMO（可选） ============
+      # 前提：AMO 账号已开启两步验证、接受分发协议，并在「管理 API 密钥」页生成凭据
+      # 需要配置仓库 Secrets：AMO_JWT_ISSUER（JWT 签发者）、AMO_JWT_SECRET（JWT 私钥）
+      # 未配置任一 Secret 时本步骤自动跳过，不影响 GitHub Release 与 Edge 发布
+      #
+      # 走 listed 通道：提交后进入 Mozilla 人工审核队列，审核通过才签名并上架。
+      # 因此这里只负责「提交」，不等待审核结果；AMO 版本号一次性，
+      # 已提交过的版本号会被脚本识别并跳过，工作流可以安全重跑。
+      #
+      # --notes-file 传入第三方库披露与构建说明（tools/amo-reviewer-notes.md）。
+      # AMO 要求提供第三方库的固定 tag 原始文件链接；改动 src/ 下第三方库后
+      # 必须同步更新该文件，否则审核员会因无法溯源而要求补交材料。
+
+      - name: Submit Firefox package to AMO
+        if: env.FIREFOX_AUTO_SUBMIT == 'true' && env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
+        run: |
+          set -euo pipefail
+          python3 tools/amo-submit.py \
+            --zip "dist/momoQRdecoder-firefox-v${{ steps.version.outputs.version }}.zip" \
+            --notes-file tools/amo-reviewer-notes.md
+
+      - name: Firefox submission skipped
+        if: env.FIREFOX_AUTO_SUBMIT == 'true' && (env.AMO_JWT_ISSUER == '' || env.AMO_JWT_SECRET == '')
+        run: |
+          echo "::warning::未配置 AMO_JWT_ISSUER / AMO_JWT_SECRET，跳过 AMO 提交。"
+          echo "::warning::Firefox 包已构建但未提交，请手动上传到 https://addons.mozilla.org/developers/"

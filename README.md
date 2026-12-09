@@ -76,11 +76,43 @@
 - **Firefox 下没有「读取剪贴板」按钮？** 该按钮按 `navigator.clipboard.read()` 是否可用来决定是否显示，移动端不提供该 API 所以不显示；桌面 Firefox 154 及以上正常显示。点击后若仍弹出浏览器自带的「粘贴」按钮，说明安装的是旧版本扩展，请更新到最新版。
 - **悬浮二维码扫不到？** 使用「延迟扫描」，确保倒计时内二维码已完全显示。
 
-## 致谢
+## 第三方库与来源
 
-- [jsQR](https://github.com/cozmo/jsQR) — 标准二维码识别库
-- [OpenCV.js](https://opencv.org/) — 图像处理与 WASM 运行环境
-- [WeChatQRCode](https://github.com/opencv/opencv_contrib/tree/master/modules/wechat_qrcode)（OpenCV contrib）— 美化/艺术二维码识别引擎
+`src/` 下的识别引擎均为第三方开源库的**官方发行文件**（npm registry / 官方 GitHub 仓库），本项目未自行编译。
+其中两个 JS 文件在官方发行文件基础上做了极小的运行时补丁（原因见下），模型文件与官方逐字节一致。
+
+| 包内文件 | 来源 | 版本 | 许可 |
+| --- | --- | --- | --- |
+| `src/jsQR.js` | [jsQR](https://github.com/cozmo/jsQR) `dist/jsQR.js` | 1.4.0 | Apache-2.0 |
+| `src/OpencvQr.js` | [opencv-qr](https://github.com/leidenglai/opencv-js-qrcode) `dist/OpencvQr.js` | 0.7.1 | MIT |
+| `src/models/detect.caffemodel` | [WeChatCV/opencv_3rdparty](https://github.com/WeChatCV/opencv_3rdparty/tree/wechat_qrcode) | wechat_qrcode 分支 | — |
+| `src/models/sr.caffemodel` | 同上 | wechat_qrcode 分支 | — |
+
+`opencv-qr` 是 [OpenCV.js](https://opencv.org/)（Apache-2.0）+ opencv_contrib
+[`wechat_qrcode`](https://github.com/opencv/opencv_contrib/tree/4.x/modules/wechat_qrcode) 模块（Apache-2.0）
+的预编译发行包，其上游 OpenCV 版本由该包作者决定，本项目未重新编译。
+
+### 本项目对第三方库的修改
+
+| 文件 | 修改 | 原因 |
+| --- | --- | --- |
+| `src/jsQR.js` | `computeDimension()` 中 `moduleSize < 1` 由抛异常改为返回 `null`，调用点增加判空 | 全图 + 滑窗扫描时误判定位图案很常见，官方实现会抛异常，而 Firefox 调试器会在捕获异常时暂停 background task |
+| `src/OpencvQr.js` | 函数名包装器由 `new Function` 改为普通闭包 + `Object.defineProperty` | 规避 AMO 静态扫描的 `unsafe-eval` 告警，行为等价 |
+
+### 模型文件校验值（SHA256）
+
+```
+cc49b8c9babaf45f3037610fe499df38c8819ebda29e90ca9f2e33270f6ef809  detect.caffemodel
+e5d36889d8e6ef2f1c1f515f807cec03979320ac81792cd8fb927c31fd658ae3  sr.caffemodel
+```
+
+`detect.prototxt` / `sr.prototxt`（网络结构定义）以文本形式内嵌在 `src/OpencvQr.js` 中，同样来自上游。
+
+> [!NOTE]
+> 完整的第三方库披露与构建说明见 [`tools/amo-reviewer-notes.md`](tools/amo-reviewer-notes.md)。
+> 该文件会在自动提交 AMO 时作为「审核员备注」传入。
+> **改动 `src/` 下第三方库文件或升级库版本后，必须同步更新该文件**——AMO 要求第三方库链接指向固定 tag 的原始文件，
+> 溯源信息对不上会被要求补交材料。
 
 ## 许可证
 
